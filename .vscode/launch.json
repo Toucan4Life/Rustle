@@ -5,7 +5,7 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "command": "dx serve --hot-reload",
+            "command": "dx serve --hot-reload true",
             "name": "Debug App",
             "request": "launch",
             "type": "node-terminal"

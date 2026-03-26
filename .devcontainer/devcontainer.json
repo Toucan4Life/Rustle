@@ -1,16 +1,18 @@
 // For format details, see https://aka.ms/devcontainer.json. For config options, see the
 // README at: https://github.com/devcontainers/templates/tree/main/src/rust
 {
-	"name": "Rust",
+	"name": "Rust + Dioxus 0.7",
 	// Or use a Dockerfile or Docker Compose file. More info: https://containers.dev/guide/dockerfile
-	"image": "mcr.microsoft.com/devcontainers/rust:bullseye",
-	"features": {
-		"ghcr.io/lee-orr/rusty-dev-containers/dioxus:0": {}
-	},
+	"image": "mcr.microsoft.com/devcontainers/rust:2.0.9-trixie@sha256:9813ab046899db62589dd40e43ce6b8fa20b3cc20407288b4dd647e95bb22526",
+	"features": {},
 	"customizations": {
 		"vscode": {
+			"settings": {
+				"rust-analyzer.check.command": "clippy"
+			},
 			"extensions": [
 				"DioxusLabs.dioxus",
+				"rust-lang.rust-analyzer",
 				"mutantdino.resourcemonitor",
 				"fill-labs.dependi",
 				"usernamehw.errorlens",
@@ -18,6 +20,7 @@
 			]
 		}
 	},
+	"forwardPorts": [8080],
 
 	// Use 'mounts' to make the cargo cache persistent in a Docker Volume.
 	// "mounts": [
@@ -35,14 +38,11 @@
 	// "forwardPorts": [],
 
 	// Use 'postCreateCommand' to run commands after the container is created.
-	"postCreateCommand": "rustup target add wasm32-unknown-unknown && cargo install dioxus-cli",
+	"postCreateCommand": "set -e; apt-get update && apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev lld pkg-config && rm -rf /var/lib/apt/lists/*; rustup toolchain install 1.94.0; rustup default 1.94.0; rustup component add rustfmt clippy --toolchain 1.94.0; rustup target add wasm32-unknown-unknown --toolchain 1.94.0; rustup toolchain install nightly-2025-11-15 --component rust-src --target wasm32-unknown-unknown; rm -f /usr/local/cargo/bin/dx /usr/local/cargo/bin/dioxus-cli || true; cargo +1.94.0 install cargo-binstall --version =1.17.8 --locked || true; if cargo +1.94.0 binstall dioxus-cli@0.7.3 --force --no-confirm && dx --version >/dev/null 2>&1; then true; else rm -f /usr/local/cargo/bin/dx /usr/local/cargo/bin/dioxus-cli || true; cargo +1.94.0 install dioxus-cli@0.7.3 --locked --force; fi; rustup show active-toolchain; dx --version; dx doctor || true",
 
 	// Configure tool-specific properties.
 	// "customizations": {},
 
 	// Uncomment to connect as root instead. More info: https://aka.ms/dev-containers-non-root.
-	"remoteUser": "root",
-	"runArgs": [
-		"--privileged"
-	]
+	"remoteUser": "root"
 }

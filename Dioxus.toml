@@ -6,7 +6,7 @@ name = "rustle"
 # Dioxus App Default Platform
 # desktop, web
 
-default_platform = "desktop"
+default_platform = "web"
 
 # `build` & `serve` dist path
 out_dir = "dist"
