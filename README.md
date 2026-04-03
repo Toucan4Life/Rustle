@@ -17,8 +17,8 @@ The solver uses frequency-weighted entries from `src/Lexique381.csv` and normali
 
 - Rust 2021
 - Dioxus `0.7.3` with the web renderer
-- Rayon for parallel recommendation generation where threads are available
-- `wasm-bindgen-rayon` for browser-side threading in the wasm build
+- Rayon for parallel recommendation generation in native builds
+- Sequential recommendation generation in the wasm build
 
 # Running Locally
 
@@ -63,9 +63,8 @@ The container installs the Linux dependencies Dioxus expects during setup:
 
 The post-create flow also:
 
-- installs a stable toolchain for CLI work
-- installs the pinned nightly wasm toolchain from `rust-toolchain.toml`
-- adds `rustfmt` and `clippy` to the stable toolchain
+- installs Rust `1.94.0` and sets it as the default toolchain
+- adds `rustfmt` and `clippy` to that toolchain
 - adds the `wasm32-unknown-unknown` target
 - tries `cargo-binstall` first for `dioxus-cli`
 - falls back to `cargo install --locked` if the prebuilt `dx` binary is incompatible with the container runtime
@@ -89,6 +88,7 @@ The following commands are currently valid in this repository:
 
 ```bash
 cargo check
+cargo check --target wasm32-unknown-unknown
 cargo test
 ```
 
@@ -102,8 +102,8 @@ At the time of this update, `cargo test` passes with 30 passing tests.
 - `src/WordleSolver/tests.rs`: solver and rule tests
 - `src/Lexique381.csv`: word list and frequency source
 - `public/app.css`: application styling
-- `.cargo/config.toml`: native and wasm rustflags, including wasm thread support flags
-- `rust-toolchain.toml`: pinned nightly toolchain for the wasm build
+- `.cargo/config.toml`: native-only rustflags for the Linux host build
+- `rust-toolchain.toml`: pinned Rust `1.94.0` toolchain and wasm target
 
 # How Recommendations Work
 
@@ -115,37 +115,16 @@ The results view then shows two ranked lists:
 - `Best next guesses`: sorted by entropy, favoring guesses that reveal the most information
 - `Likely answers`: sorted by frequency, showing words that still satisfy every rule
 
-# WebAssembly Threads
+# WebAssembly Build
 
-The wasm build uses `wasm-bindgen-rayon` so Rayon can run in the browser when threading is available.
-That setup depends on:
+Rustle's browser build now runs recommendation generation sequentially.
+It no longer depends on `wasm-bindgen-rayon`, `SharedArrayBuffer`, cross-origin isolation headers, or nightly-only `build-std` support.
 
-- the pinned nightly toolchain in `rust-toolchain.toml`
-- wasm-specific flags in `.cargo/config.toml`
-- cross-origin isolation headers so `SharedArrayBuffer` is available
-
-The wasm-specific flags are not optional here. `.cargo/config.toml` currently enables atomics, shared memory, and `build-std` for the web target.
-
-Your app origin must send these headers for browser-side threads to initialize:
-
-```text
-Cross-Origin-Opener-Policy: same-origin
-Cross-Origin-Embedder-Policy: require-corp
-```
-
-When those headers are missing, Rustle falls back to sequential recommendation generation and shows a notice in the UI instead of failing.
-
-In the VS Code preview or webview, those headers are typically unavailable, so sequential fallback is expected there.
+Native builds still use Rayon for parallel recommendation generation.
 
 # Troubleshooting
 
-If `dx serve --hot-reload true` fails with a `wasm-bindgen` error such as:
-
-```text
-error: failed to find the `__wbindgen_externref_table_dealloc` function
-```
-
-check `.cargo/config.toml`.
+If `dx serve --hot-reload true` fails with a wasm build error, check `.cargo/config.toml`.
 Using `-Ctarget-cpu=native` under a global `[build]` section also affects `wasm32-unknown-unknown` and can break web builds.
 In this repo, that flag is scoped to the native host target instead:
 
@@ -154,7 +133,9 @@ In this repo, that flag is scoped to the native host target instead:
 rustflags = ["-Ctarget-cpu=native"]
 ```
 
-The wasm target settings that make the threaded web build work live in `.cargo/config.toml` under `[target.wasm32-unknown-unknown]` and `[unstable]`.
+If the wasm target is missing on your local toolchain, install it with:
 
-If you need formatting support in the pinned nightly toolchain, make sure the `rustfmt` component is installed for that toolchain.
+```bash
+rustup target add wasm32-unknown-unknown --toolchain 1.94.0
+```
 

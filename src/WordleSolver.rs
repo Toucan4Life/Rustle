@@ -1,13 +1,9 @@
 use core::cmp;
 use deunicode::deunicode;
 use itertools::Itertools;
+#[cfg(not(target_arch = "wasm32"))]
 use rayon::prelude::*;
 use std::collections::HashMap;
-#[cfg(target_arch = "wasm32")]
-use std::sync::atomic::{AtomicBool, Ordering};
-
-#[cfg(target_arch = "wasm32")]
-static WASM_THREADS_ENABLED: AtomicBool = AtomicBool::new(false);
 
 #[derive(PartialEq,Clone)]
 pub struct WordleEntity {
@@ -27,25 +23,6 @@ pub enum Pattern {
 pub fn get_uniform_entropy(count: i32) -> f32 {
     let probabilities = (0..count).map(|_| 1.0 / (count as f32)).collect_vec();
     get_entropy(&probabilities)
-}
-
-#[cfg(target_arch = "wasm32")]
-pub fn set_wasm_threads_enabled(enabled: bool) {
-    WASM_THREADS_ENABLED.store(enabled, Ordering::Relaxed);
-}
-
-#[cfg(target_arch = "wasm32")]
-pub fn wasm_threads_enabled() -> bool {
-    WASM_THREADS_ENABLED.load(Ordering::Relaxed)
-}
-
-pub fn thread_status_message() -> Option<&'static str> {
-    #[cfg(target_arch = "wasm32")]
-    if !wasm_threads_enabled() {
-        return Some("Wasm threads are unavailable in this preview, so recommendations run sequentially.");
-    }
-
-    None
 }
 
 fn get_entropy(probabilities: &[f32]) -> f32 {
@@ -153,27 +130,15 @@ pub fn retrieve_recommended_words(
         .collect_vec();
 
     #[cfg(target_arch = "wasm32")]
-    let entities: Vec<WordleEntity> = if wasm_threads_enabled() {
-        word_dictionary
-            .par_iter()
-            .map(|(word, freq)| WordleEntity {
-                entropy: entropy_by_word(word, &possible_words),
-                word: word.to_string(),
-                frequency: *freq,
-                is_candidate: possible_words.contains(word),
-            })
-            .collect()
-    } else {
-        word_dictionary
-            .iter()
-            .map(|(word, freq)| WordleEntity {
-                entropy: entropy_by_word(word, &possible_words),
-                word: word.to_string(),
-                frequency: *freq,
-                is_candidate: possible_words.contains(word),
-            })
-            .collect()
-    };
+    let entities: Vec<WordleEntity> = word_dictionary
+        .iter()
+        .map(|(word, freq)| WordleEntity {
+            entropy: entropy_by_word(word, &possible_words),
+            word: word.to_string(),
+            frequency: *freq,
+            is_candidate: possible_words.contains(word),
+        })
+        .collect();
 
     #[cfg(not(target_arch = "wasm32"))]
     let entities: Vec<WordleEntity> = word_dictionary

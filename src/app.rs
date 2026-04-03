@@ -5,34 +5,8 @@ use dioxus::prelude::*;
 #[cfg(target_arch = "wasm32")]
 use gloo_timers::future::TimeoutFuture;
 
-#[cfg(target_arch = "wasm32")]
-use wasm_bindgen_futures::{spawn_local, JsFuture};
-
-#[cfg(target_arch = "wasm32")]
-use wasm_bindgen_rayon::init_thread_pool;
-
 pub fn launch() {
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        dioxus::launch(App);
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    {
-        spawn_local(async {
-            let thread_count = web_sys::window()
-                .map(|window| window.navigator().hardware_concurrency())
-                .filter(|count| count.is_finite() && *count >= 1.0)
-                .map(|count| count.floor() as usize)
-                .unwrap_or(1);
-
-            if JsFuture::from(init_thread_pool(thread_count)).await.is_ok() {
-                WordleSolver::set_wasm_threads_enabled(true);
-            }
-
-            dioxus::launch(App);
-        });
-    }
+    dioxus::launch(App);
 }
 
 #[derive(Clone, PartialEq, Default)]
@@ -72,32 +46,6 @@ fn sanitize_pattern(value: &str) -> String {
         .collect()
 }
 
-fn setup_summary(value: &SolverState) -> String {
-    if value.word_length == 0 {
-        "Not set".to_string()
-    } else {
-        format!("{} letters", value.word_length)
-    }
-}
-
-fn first_char_summary(value: &SolverState) -> String {
-    if value.first_char.is_empty() {
-        "Any".to_string()
-    } else {
-        value.first_char.to_uppercase()
-    }
-}
-
-fn solver_status(value: &SolverState) -> String {
-    if value.word_length == 0 {
-        "Waiting".to_string()
-    } else if value.steps.is_empty() {
-        "Ready".to_string()
-    } else {
-        format!("{} guesses", value.steps.len())
-    }
-}
-
 fn total_entropy_label(count: usize) -> String {
     if count == 0 {
         "0.00 bits".to_string()
@@ -114,10 +62,8 @@ fn format_entropy(value: f32) -> String {
     format!("{value:.2} bits")
 }
 
-const UNSET_PATTERN_VALUE: char = '-';
-
 fn empty_pattern_tiles(length: usize) -> Vec<char> {
-    vec![UNSET_PATTERN_VALUE; length]
+    vec!['0'; length]
 }
 
 fn is_pattern_value_selected(value: char) -> bool {
@@ -128,7 +74,7 @@ fn next_pattern_value(value: char) -> char {
     match value {
         '0' => '1',
         '1' => '2',
-        '2' => UNSET_PATTERN_VALUE,
+        '2' => '0',
         _ => '0',
     }
 }
@@ -138,24 +84,21 @@ fn pattern_picker_button_class(value: char) -> &'static str {
         '0' => "pattern-button status-miss",
         '1' => "pattern-button status-close",
         '2' => "pattern-button status-hit",
-        _ => "pattern-button pattern-button-empty",
+        _ => "pattern-button status-miss",
     }
 }
 
 fn pattern_picker_label(value: char) -> &'static str {
     match value {
-        '0' => "Miss",
+        '0' => "Red miss",
         '1' => "Present",
         '2' => "Match",
-        _ => "Unset",
+        _ => "Red miss",
     }
 }
 
 fn selected_pattern_value(values: &[char]) -> String {
-    values
-        .iter()
-        .filter(|&&value| is_pattern_value_selected(value))
-        .collect()
+    values.iter().copied().collect()
 }
 
 fn pattern_tiles_complete(values: &[char], expected_length: usize) -> bool {
@@ -165,44 +108,21 @@ fn pattern_tiles_complete(values: &[char], expected_length: usize) -> bool {
             .all(|&value| is_pattern_value_selected(value))
 }
 
-fn pattern_picker_summary(values: &[char]) -> String {
-    if values.is_empty() {
-        return "Click each tile to match Wordle's gray, yellow, or green feedback.".to_string();
-    }
-
-    let remaining = values
-        .iter()
-        .filter(|&&value| !is_pattern_value_selected(value))
-        .count();
-
-    if remaining > 0 {
-        let suffix = if remaining == 1 { "" } else { "s" };
-        format!("Choose feedback for {remaining} more letter{suffix}.")
-    } else {
-        let summary = values
-            .iter()
-            .map(|&value| tile_title(value).to_lowercase())
-            .collect::<Vec<_>>()
-            .join(", ");
-        format!("Selected: {summary}.")
-    }
-}
-
 fn pattern_tile_class(value: char) -> &'static str {
     match value {
         '0' => "tile tile-miss",
         '1' => "tile tile-close",
         '2' => "tile tile-hit",
-        _ => "tile tile-empty",
+        _ => "tile tile-miss",
     }
 }
 
 fn tile_title(value: char) -> &'static str {
     match value {
-        '0' => "Miss",
+        '0' => "Red miss",
         '1' => "Misplaced",
         '2' => "Correct",
-        _ => "Unset",
+        _ => "Red miss",
     }
 }
 
@@ -329,37 +249,29 @@ fn App() -> Element {
                         "A quiet interface for setting the puzzle once, recording each guess, and reading the strongest next moves."
                     }
                 }
-                div { class: "metric-grid",
-                    SummaryStat { label: "Puzzle", value: setup_summary(&state) }
-                    SummaryStat {
-                        label: "Starts with",
-                        value: first_char_summary(&state),
-                    }
-                    SummaryStat { label: "Status", value: solver_status(&state) }
-                }
             }
 
-            if let Some(message) = WordleSolver::thread_status_message() {
-                p { class: "notice notice-info", "{message}" }
-            }
-
-            div { class: "content-grid",
-                aside { class: "panel panel-sticky",
-                    WordleInput {
-                        state: state.clone(),
-                        is_loading: loading,
-                        solver_state,
-                        recommendation_data,
-                        loading_signal: is_loading,
-                        request_version,
-                    }
+            section { class: "results-stack",
+                WordleInput {
+                    state: state.clone(),
+                    is_loading: loading,
+                    solver_state,
+                    recommendation_data,
+                    loading_signal: is_loading,
+                    request_version,
                 }
-                section { class: "results-stack",
-                    Recommendations {
-                        state,
-                        recommendation_data: recommendations,
-                        is_loading: loading,
-                    }
+                Recommendations {
+                    state: state.clone(),
+                    recommendation_data: recommendations,
+                    is_loading: loading,
+                }
+                AttemptHistory {
+                    state,
+                    is_loading: loading,
+                    solver_state,
+                    recommendation_data,
+                    loading_signal: is_loading,
+                    request_version,
                 }
             }
         }
@@ -445,7 +357,7 @@ fn PatternPicker(
                             pattern_tiles.set(empty_pattern_tiles(word_length));
                             notice.set(String::new());
                         },
-                        "Clear feedback"
+                        "Reset feedback"
                     }
                 }
             }
@@ -491,7 +403,6 @@ fn PatternPicker(
                         })
                 }
             }
-            p { class: "field-help", "{pattern_picker_summary(&tiles)}" }
         }
     }
 }
@@ -519,8 +430,8 @@ fn WordleInput(
     let is_pattern_ready = pattern_tiles_complete(&visible_pattern_tiles, state.word_length);
 
     rsx! {
-        div { class: "stack-lg",
-            div { class: "stack-md",
+        div { class: "control-grid",
+            section { class: "panel stack-md",
                 SectionIntro {
                     title: "Setup",
                     copy: "Choose the word length and optional starting letter once before you begin logging guesses.",
@@ -565,9 +476,6 @@ fn WordleInput(
                                 required: true,
                                 disabled: is_loading,
                             }
-                            p { class: "field-help",
-                                "Supports shorter and longer Wordle-style variants too."
-                            }
                         }
                         label { class: "field",
                             span { class: "field-label", "Starting letter" }
@@ -610,16 +518,16 @@ fn WordleInput(
                 }
             }
 
-            div { class: "stack-md",
+            section { class: "panel stack-md",
                 SectionIntro {
                     title: "Record feedback",
-                    copy: "After each guess, type the word and click each tile until it matches Wordle's feedback.",
+                    copy: "After each guess, type the word and click each tile until it matches the red, yellow, or green result.",
                 }
                 div { class: "guide-grid",
                     div { class: "guide-card",
                         strong { "Feedback key" }
                         div { class: "legend",
-                            span { class: "legend-chip status-miss", "Gray Miss" }
+                            span { class: "legend-chip status-miss", "Red Miss" }
                             span { class: "legend-chip status-close", "Yellow Misplaced" }
                             span { class: "legend-chip status-hit", "Green Correct" }
                         }
@@ -627,7 +535,7 @@ fn WordleInput(
                     div { class: "guide-card",
                         strong { "Example" }
                         p { class: "helper-text",
-                            "For CRANE, click gray, yellow, gray, green, green from left to right."
+                            "For CRANE, click red, yellow, red, green, green from left to right."
                         }
                     }
                 }
@@ -728,68 +636,80 @@ fn WordleInput(
                     }
                 }
             }
+        }
+    }
+}
 
-            div { class: "stack-md",
-                SectionIntro {
-                    title: "Attempt history",
-                    copy: "Every recorded guess stays visible so you can review or remove it without losing track.",
+#[component]
+fn AttemptHistory(
+    state: SolverState,
+    is_loading: bool,
+    solver_state: Signal<SolverState>,
+    recommendation_data: Signal<RecommendationData>,
+    loading_signal: Signal<bool>,
+    request_version: Signal<u64>,
+) -> Element {
+    rsx! {
+        section { class: "panel stack-md history-panel",
+            SectionIntro {
+                title: "Attempt history",
+                copy: "Every recorded guess stays visible so you can review or remove it without losing track.",
+            }
+            if state.steps.is_empty() {
+                EmptyState {
+                    title: "No guesses yet",
+                    copy: "Once you add a guess, the history and ranked suggestions will update immediately.",
                 }
-                if state.steps.is_empty() {
-                    EmptyState {
-                        title: "No guesses yet",
-                        copy: "Once you add a guess, the history and ranked suggestions will update immediately.",
-                    }
-                } else {
-                    div { class: "guess-list",
-                        {
-                            state
-                                .steps
-                                .iter()
-                                .enumerate()
-                                .map(|(index, (word, pattern))| {
-                                    let guess_word = word.to_uppercase();
-                                    let guess_pattern = pattern.clone();
-                                    let guess_number = index + 1;
-                                    rsx! {
-                                        div { key: "{index}-{word}-{pattern}", class: "guess-card",
-                                            div { class: "guess-top",
-                                                div {
-                                                    div { class: "guess-word", "{guess_word}" }
-                                                    p { class: "guess-meta", "Guess #{guess_number}" }
-                                                }
-                                                button {
-                                                    class: "button button-ghost",
-                                                    r#type: "button",
-                                                    disabled: is_loading,
-                                                    onclick: move |_| {
-                                                        let mut next_state = solver_state.read().clone();
-                                                        next_state.steps.remove(index);
-                                                        queue_recommendation_refresh(
-                                                            next_state,
-                                                            solver_state,
-                                                            recommendation_data,
-                                                            loading_signal,
-                                                            request_version,
-                                                        );
-                                                    },
-                                                    "Remove"
-                                                }
+            } else {
+                div { class: "guess-list",
+                    {
+                        state
+                            .steps
+                            .iter()
+                            .enumerate()
+                            .map(|(index, (word, pattern))| {
+                                let guess_word = word.to_uppercase();
+                                let guess_pattern = pattern.clone();
+                                let guess_number = index + 1;
+                                rsx! {
+                                    div { key: "{index}-{word}-{pattern}", class: "guess-card",
+                                        div { class: "guess-top",
+                                            div {
+                                                div { class: "guess-word", "{guess_word}" }
+                                                p { class: "guess-meta", "Guess #{guess_number}" }
                                             }
-                                            div { class: "guess-pattern",
-                                                {
-                                                    guess_pattern
-                                                        .chars()
-                                                        .map(|value| {
-                                                            rsx! {
-                                                                span { class: pattern_tile_class(value), title: tile_title(value), "{value}" }
-                                                            }
-                                                        })
-                                                }
+                                            button {
+                                                class: "button button-ghost",
+                                                r#type: "button",
+                                                disabled: is_loading,
+                                                onclick: move |_| {
+                                                    let mut next_state = solver_state.read().clone();
+                                                    next_state.steps.remove(index);
+                                                    queue_recommendation_refresh(
+                                                        next_state,
+                                                        solver_state,
+                                                        recommendation_data,
+                                                        loading_signal,
+                                                        request_version,
+                                                    );
+                                                },
+                                                "Remove"
+                                            }
+                                        }
+                                        div { class: "guess-pattern",
+                                            {
+                                                guess_pattern
+                                                    .chars()
+                                                    .map(|value| {
+                                                        rsx! {
+                                                            span { class: pattern_tile_class(value), title: tile_title(value), "{value}" }
+                                                        }
+                                                    })
                                             }
                                         }
                                     }
-                                })
-                        }
+                                }
+                            })
                     }
                 }
             }
@@ -847,7 +767,11 @@ fn Recommendations(
                     title: "Best next guesses",
                     copy: "Ranked by entropy so your next play reveals as much information as possible.",
                 }
-                WordleTable { words: recommendation_data.recommended.clone(), size: 8 }
+                WordleTable {
+                    words: recommendation_data.recommended.clone(),
+                    size: 8,
+                    show_candidate_badge: true,
+                }
             }
             if recommendation_data.possible.is_empty() {
                 EmptyState {
@@ -857,10 +781,14 @@ fn Recommendations(
             } else {
                 div { class: "table-card stack-md",
                     SectionIntro {
-                        title: "Likely answers",
+                        title: "Live answers",
                         copy: "These words still satisfy every rule, sorted by frequency so the most plausible answers stay at the top.",
                     }
-                    WordleTable { words: recommendation_data.possible.clone(), size: 8 }
+                    WordleTable {
+                        words: recommendation_data.possible.clone(),
+                        size: 8,
+                        show_candidate_badge: false,
+                    }
                 }
             }
         }
@@ -868,7 +796,7 @@ fn Recommendations(
 }
 
 #[component]
-fn WordleTable(words: Vec<WordleEntity>, size: usize) -> Element {
+fn WordleTable(words: Vec<WordleEntity>, size: usize, show_candidate_badge: bool) -> Element {
     rsx! {
         if words.is_empty() {
             EmptyState {
@@ -901,7 +829,7 @@ fn WordleTable(words: Vec<WordleEntity>, size: usize) -> Element {
                                             td {
                                                 div { class: "word-cell",
                                                     span { class: "word-pill", "{word}" }
-                                                    if wordle_entity.is_candidate {
+                                                    if show_candidate_badge && wordle_entity.is_candidate {
                                                         span { class: "candidate-badge", "live" }
                                                     }
                                                 }
