@@ -5,11 +5,11 @@ use itertools::Itertools;
 use rayon::prelude::*;
 use std::collections::HashMap;
 
-#[derive(PartialEq,Clone)]
+#[derive(PartialEq, Clone)]
 pub struct WordleEntity {
     pub word: String,
     pub frequency: f32,
-    pub entropy: f32,
+    pub entropy: f64,
     pub is_candidate: bool,
 }
 
@@ -20,12 +20,19 @@ pub enum Pattern {
     Correct,
 }
 
-pub fn get_uniform_entropy(count: i32) -> f32 {
-    let probabilities = (0..count).map(|_| 1.0 / (count as f32)).collect_vec();
-    get_entropy(&probabilities)
+fn usize_to_f64(value: usize) -> f64 {
+    f64::from(u32::try_from(value).expect("word counts should fit into u32"))
 }
 
-fn get_entropy(probabilities: &[f32]) -> f32 {
+pub fn get_uniform_entropy(count: usize) -> f64 {
+    if count == 0 {
+        0.0
+    } else {
+        usize_to_f64(count).log2()
+    }
+}
+
+fn get_entropy(probabilities: &[f64]) -> f64 {
     probabilities
         .iter()
         .map(|probability| -probability * probability.log2())
@@ -80,28 +87,32 @@ pub fn retrieve_recommended_words(
     word_length: usize,
     first_char: &str,
 ) -> Vec<WordleEntity> {
-    fn entropy_by_word(actual_word: &str, possible_words: &[String]) -> f32 {
-       
+    fn entropy_by_word(actual_word: &str, possible_words: &[String]) -> f64 {
+        if possible_words.is_empty() {
+            return 0.0;
+        }
+
         let patterns = possible_words
             .iter()
             .map(|word| get_pattern(actual_word, word))
             .collect_vec();
+        let total_pattern_count = usize_to_f64(patterns.len());
         let probabilities = patterns
             .iter()
             .map(|t| (t, t))
             .into_group_map()
             .values()
-            .map(|group| group.len() as f32 / patterns.len() as f32)
+            .map(|group| usize_to_f64(group.len()) / total_pattern_count)
             .collect_vec();
         get_entropy(&probabilities)
     }
-    
-    let word_dictionary =  include_str!("Lexique381.csv")
+
+    let word_dictionary = include_str!("Lexique381.csv")
         .lines()
         .filter_map(|line| parse_line(line, word_length, first_char))
         .into_group_map_by(|(word, _)| word.clone())
         .iter()
-        .map(|(key, group)| (key.to_string(), group.iter().map(|(_, freq)| freq).sum()))
+        .map(|(key, group)| (key.clone(), group.iter().map(|(_, freq)| freq).sum()))
         .collect_vec();
 
     let rules = patterns
@@ -134,7 +145,7 @@ pub fn retrieve_recommended_words(
         .iter()
         .map(|(word, freq)| WordleEntity {
             entropy: entropy_by_word(word, &possible_words),
-            word: word.to_string(),
+            word: word.clone(),
             frequency: *freq,
             is_candidate: possible_words.contains(word),
         })
@@ -145,7 +156,7 @@ pub fn retrieve_recommended_words(
         .par_iter()
         .map(|(word, freq)| WordleEntity {
             entropy: entropy_by_word(word, &possible_words),
-            word: word.to_string(),
+            word: word.clone(),
             frequency: *freq,
             is_candidate: possible_words.contains(word),
         })
@@ -155,10 +166,10 @@ pub fn retrieve_recommended_words(
 }
 
 struct Rule {
-    character_count: HashMap<char, usize>,
-    character_at_least_count: HashMap<char, usize>,
-    character_position_to_match: HashMap<usize, char>,
-    character_position_to_not_match: Vec<(usize, char)>,
+    count: HashMap<char, usize>,
+    min_count: HashMap<char, usize>,
+    exact_positions: HashMap<usize, char>,
+    forbidden_positions: Vec<(usize, char)>,
 }
 
 impl Rule {
@@ -204,27 +215,27 @@ impl Rule {
             }
         }
         Self {
-            character_count: char_count,
-            character_at_least_count: char_at_least_count,
-            character_position_to_match: char_position_to_match,
-            character_position_to_not_match: char_position_to_not_match,
+            count: char_count,
+            min_count: char_at_least_count,
+            exact_positions: char_position_to_match,
+            forbidden_positions: char_position_to_not_match,
         }
     }
 
     fn Is_Word_Conform(&self, word: &str) -> bool {
-        self.character_position_to_match
+        self.exact_positions
             .iter()
             .all(|(pos, char)| word.chars().nth(*pos) == Some(*char))
             && self
-                .character_position_to_not_match
+                .forbidden_positions
                 .iter()
                 .all(|(pos, char)| word.chars().nth(*pos) != Some(*char))
             && self
-                .character_count
+                .count
                 .iter()
                 .all(|(char, count)| word.chars().filter(|c| c == char).count() == *count)
             && self
-                .character_at_least_count
+                .min_count
                 .iter()
                 .all(|(char, count)| word.chars().filter(|c| c == char).count() >= *count)
     }

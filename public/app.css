@@ -26,7 +26,7 @@ html,
 body {
     margin: 0;
     min-height: 100%;
-    background: linear-gradient(180deg, #f8fafc 0%, var(--bg) 100%);
+    background: #fff;
     color: var(--text);
     font-family: "IBM Plex Sans", "Segoe UI", sans-serif;
 }
@@ -329,8 +329,8 @@ input {
 }
 
 .pattern-button {
-    width: 4.1rem;
-    min-height: 4.1rem;
+    width: 4.6rem;
+    min-height: 4.6rem;
     padding: 0.5rem;
     border: 1px solid transparent;
     border-radius: 14px;
@@ -363,11 +363,20 @@ input {
     color: var(--muted);
 }
 
-.pattern-button-index {
-    font-size: 0.72rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
+.pattern-button-letter {
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.field-input-word {
+    font-size: 1.15rem;
+    letter-spacing: 0.12em;
     text-transform: uppercase;
+}
+
+.pattern-button-label {
+    text-align: center;
 }
 
 .pattern-button-label {
@@ -566,5 +575,192 @@ input {
     .guess-top {
         flex-direction: column;
         align-items: stretch;
+    }
+}
+
+/* Flat layout: spacing and dividers instead of nested cards */
+.hero,
+.panel,
+.table-card,
+.empty-state,
+.guess-card {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.hero {
+    padding: 0 0 1.25rem;
+    border-bottom: 1px solid var(--line);
+}
+
+.hero h1 {
+    font-size: 2rem;
+}
+
+.panel,
+.table-card {
+    padding: 1.25rem 0 0;
+}
+
+.control-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr);
+    gap: 2.5rem;
+}
+
+.table-grid {
+    gap: 2.5rem;
+}
+
+.results-stack {
+    gap: 1.5rem;
+}
+
+.results-summary {
+    margin: 0;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
+}
+
+.guide-card {
+    background: none;
+    border: none;
+    padding: 0;
+}
+
+.guess-card {
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--line);
+}
+
+.candidate-note {
+    color: var(--muted);
+    font-size: 0.82rem;
+}
+
+.empty-state {
+    padding: 0;
+    text-align: left;
+    place-items: start;
+}
+
+@media (max-width: 920px) {
+    .control-grid {
+        grid-template-columns: 1fr;
+        gap: 1rem;
+    }
+}
+
+/* Full-width workspace: inputs on the left, results fill the rest */
+.app-shell {
+    width: calc(100% - 3rem);
+    max-width: none;
+    padding: 1.5rem 0 2rem;
+}
+
+.workspace {
+    display: grid;
+    grid-template-columns: minmax(340px, 26rem) minmax(0, 1fr);
+    gap: 2.5rem;
+    align-items: start;
+    margin-top: 0.5rem;
+}
+
+.sidebar,
+.results {
+    display: grid;
+    gap: 1.5rem;
+    align-content: start;
+}
+
+.sidebar .control-grid {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+}
+
+.sidebar .field-row {
+    grid-template-columns: 1fr;
+}
+
+.results .results-summary {
+    margin-top: 1.25rem;
+}
+
+.results .table-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+}
+
+@media (max-width: 920px) {
+    .workspace {
+        grid-template-columns: 1fr;
+    }
+}
+
+.table-card {
+    align-content: start;
+}
+
+.word-cell {
+    flex-wrap: wrap;
+}
+
+/* Phones */
+@media (max-width: 720px) {
+    .app-shell {
+        width: calc(100% - 2rem);
+        padding: 1rem 0 2rem;
+    }
+
+    .hero h1 {
+        font-size: 1.6rem;
+    }
+
+    .workspace,
+    .sidebar,
+    .results {
+        gap: 1.25rem;
+    }
+
+    .field-input,
+    .field-input-word {
+        font-size: 1rem;
+    }
+
+    .feedback-grid {
+        gap: 0.4rem;
+    }
+
+    .pattern-button {
+        flex: 1 1 2.6rem;
+        width: auto;
+        min-width: 2.6rem;
+        max-width: 5rem;
+        min-height: 4rem;
+        padding: 0.4rem 0.15rem;
+    }
+
+    .pattern-button-label {
+        font-size: 0.62rem;
+        line-height: 1.15;
+    }
+
+    .button,
+    .button-small {
+        min-height: 2.75rem;
+    }
+
+    .data-table th,
+    .data-table td {
+        padding: 0.6rem 0.4rem;
+    }
+
+    .data-table th:nth-child(3),
+    .data-table td:nth-child(3) {
+        display: none;
+    }
+
+    .results .table-grid {
+        gap: 1.5rem;
     }
 }

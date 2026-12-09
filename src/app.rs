@@ -5,6 +5,8 @@ use dioxus::prelude::*;
 #[cfg(target_arch = "wasm32")]
 use gloo_timers::future::TimeoutFuture;
 
+const APP_CSS: Asset = asset!("/public/app.css");
+
 pub fn launch() {
     dioxus::launch(App);
 }
@@ -50,7 +52,7 @@ fn total_entropy_label(count: usize) -> String {
     if count == 0 {
         "0.00 bits".to_string()
     } else {
-        format!("{:.2} bits", WordleSolver::get_uniform_entropy(count as i32))
+        format!("{:.2} bits", WordleSolver::get_uniform_entropy(count))
     }
 }
 
@@ -58,7 +60,7 @@ fn format_frequency(value: f32) -> String {
     format!("{value:.2}")
 }
 
-fn format_entropy(value: f32) -> String {
+fn format_entropy(value: f64) -> String {
     format!("{value:.2} bits")
 }
 
@@ -74,14 +76,12 @@ fn next_pattern_value(value: char) -> char {
     match value {
         '0' => '1',
         '1' => '2',
-        '2' => '0',
         _ => '0',
     }
 }
 
 fn pattern_picker_button_class(value: char) -> &'static str {
     match value {
-        '0' => "pattern-button status-miss",
         '1' => "pattern-button status-close",
         '2' => "pattern-button status-hit",
         _ => "pattern-button status-miss",
@@ -90,10 +90,9 @@ fn pattern_picker_button_class(value: char) -> &'static str {
 
 fn pattern_picker_label(value: char) -> &'static str {
     match value {
-        '0' => "Red miss",
-        '1' => "Present",
-        '2' => "Match",
-        _ => "Red miss",
+        '1' => "Wrong spot",
+        '2' => "Correct",
+        _ => "Not in word",
     }
 }
 
@@ -102,15 +101,11 @@ fn selected_pattern_value(values: &[char]) -> String {
 }
 
 fn pattern_tiles_complete(values: &[char], expected_length: usize) -> bool {
-    values.len() == expected_length
-        && values
-            .iter()
-            .all(|&value| is_pattern_value_selected(value))
+    values.len() == expected_length && values.iter().all(|&value| is_pattern_value_selected(value))
 }
 
 fn pattern_tile_class(value: char) -> &'static str {
     match value {
-        '0' => "tile tile-miss",
         '1' => "tile tile-close",
         '2' => "tile tile-hit",
         _ => "tile tile-miss",
@@ -119,10 +114,9 @@ fn pattern_tile_class(value: char) -> &'static str {
 
 fn tile_title(value: char) -> &'static str {
     match value {
-        '0' => "Red miss",
-        '1' => "Misplaced",
+        '1' => "Wrong spot",
         '2' => "Correct",
-        _ => "Red miss",
+        _ => "Not in word",
     }
 }
 
@@ -153,10 +147,17 @@ fn validate_guess_input(
     let pattern = sanitize_pattern(raw_pattern);
 
     if word.chars().count() != expected_length {
-        Err(format!("The guess must be exactly {expected_length} letters."))
+        Err(format!(
+            "The guess must be exactly {expected_length} letters."
+        ))
     } else if pattern.chars().count() != expected_length {
-        Err(format!("Select feedback for each of the {expected_length} letters."))
-    } else if !pattern.chars().all(|character| matches!(character, '0' | '1' | '2')) {
+        Err(format!(
+            "Select feedback for each of the {expected_length} letters."
+        ))
+    } else if !pattern
+        .chars()
+        .all(|character| matches!(character, '0' | '1' | '2'))
+    {
         Err("Feedback can only be miss, misplaced, or correct.".to_string())
     } else {
         Ok((word, pattern))
@@ -233,57 +234,49 @@ fn App() -> Element {
     let recommendation_data = use_signal(RecommendationData::default);
     let is_loading = use_signal(|| false);
     let request_version = use_signal(|| 0_u64);
+    let guess_word = use_signal(String::new);
 
     let state = solver_state.read().clone();
     let recommendations = recommendation_data.read().clone();
     let loading = *is_loading.read();
 
     rsx! {
-        link { rel: "stylesheet", href: "/app.css" }
+        document::Stylesheet { href: APP_CSS }
         main { class: "app-shell",
-            section { class: "hero",
-                div { class: "hero-copy",
-                    p { class: "eyebrow", "Wordle solver" }
-                    h1 { "Rustle" }
-                    p {
-                        "A quiet interface for setting the puzzle once, recording each guess, and reading the strongest next moves."
+            header { class: "hero",
+                h1 { "Rustle" }
+                p { "Wordle solver. Enter your guesses and the colors you got to find the best next word." }
+            }
+
+            div { class: "workspace",
+                aside { class: "sidebar",
+                    WordleInput {
+                        state: state.clone(),
+                        is_loading: loading,
+                        solver_state,
+                        recommendation_data,
+                        loading_signal: is_loading,
+                        request_version,
+                        guess_word,
+                    }
+                    AttemptHistory {
+                        state: state.clone(),
+                        is_loading: loading,
+                        solver_state,
+                        recommendation_data,
+                        loading_signal: is_loading,
+                        request_version,
+                    }
+                }
+                section { class: "results",
+                    Recommendations {
+                        state,
+                        recommendation_data: recommendations,
+                        is_loading: loading,
+                        guess_word,
                     }
                 }
             }
-
-            section { class: "results-stack",
-                WordleInput {
-                    state: state.clone(),
-                    is_loading: loading,
-                    solver_state,
-                    recommendation_data,
-                    loading_signal: is_loading,
-                    request_version,
-                }
-                Recommendations {
-                    state: state.clone(),
-                    recommendation_data: recommendations,
-                    is_loading: loading,
-                }
-                AttemptHistory {
-                    state,
-                    is_loading: loading,
-                    solver_state,
-                    recommendation_data,
-                    loading_signal: is_loading,
-                    request_version,
-                }
-            }
-        }
-    }
-}
-
-#[component]
-fn SummaryStat(label: &'static str, value: String) -> Element {
-    rsx! {
-        div { class: "metric-card",
-            span { class: "metric-value", "{value}" }
-            p { class: "metric-label", "{label}" }
         }
     }
 }
@@ -293,7 +286,9 @@ fn SectionIntro(title: &'static str, copy: &'static str) -> Element {
     rsx! {
         div { class: "section-head",
             h2 { class: "section-title", "{title}" }
-            p { class: "section-copy", "{copy}" }
+            if !copy.is_empty() {
+                p { class: "section-copy", "{copy}" }
+            }
         }
     }
 }
@@ -328,6 +323,7 @@ fn BusyLabel(is_loading: bool, idle: &'static str, busy: &'static str) -> Elemen
 
 #[component]
 fn PatternPicker(
+    word: String,
     word_length: usize,
     is_loading: bool,
     pattern_tiles: Signal<Vec<char>>,
@@ -340,14 +336,12 @@ fn PatternPicker(
         empty_pattern_tiles(word_length)
     };
     let selected_pattern = selected_pattern_value(&tiles);
-    let has_feedback = tiles
-        .iter()
-        .any(|&value| is_pattern_value_selected(value));
+    let has_feedback = tiles.iter().any(|&value| is_pattern_value_selected(value));
 
     rsx! {
         div { class: "field pattern-field",
             div { class: "feedback-head",
-                span { class: "field-label", "Response" }
+                span { class: "field-label", "Colors" }
                 if has_feedback {
                     button {
                         class: "button button-ghost button-small",
@@ -371,6 +365,11 @@ fn PatternPicker(
                             let current_value = *value;
                             let title = tile_title(current_value);
                             let badge = pattern_picker_label(current_value);
+                            let letter = word
+                                .chars()
+                                .nth(index)
+                                .map(|c| c.to_uppercase().to_string())
+                                .unwrap_or_else(|| "·".to_string());
                             rsx! {
                                 button {
                                     key: "feedback-{index}-{current_value}",
@@ -396,7 +395,7 @@ fn PatternPicker(
                                         pattern_tiles.set(next_tiles);
                                         notice.set(String::new());
                                     },
-                                    span { class: "pattern-button-index", "{index + 1}" }
+                                    span { class: "pattern-button-letter", "{letter}" }
                                     span { class: "pattern-button-label", "{badge}" }
                                 }
                             }
@@ -415,7 +414,11 @@ fn WordleInput(
     recommendation_data: Signal<RecommendationData>,
     loading_signal: Signal<bool>,
     request_version: Signal<u64>,
+    guess_word: Signal<String>,
 ) -> Element {
+    let mut guess_word = guess_word;
+    let mut length_input = use_signal(|| "5".to_string());
+    let mut first_input = use_signal(String::new);
     let mut setup_notice = use_signal(String::new);
     let mut guess_notice = use_signal(String::new);
     let mut guess_pattern_tiles = use_signal(|| empty_pattern_tiles(state.word_length));
@@ -427,6 +430,11 @@ fn WordleInput(
             empty_pattern_tiles(state.word_length)
         }
     };
+    let start_label: &'static str = if state.word_length == 0 {
+        "Start solver"
+    } else {
+        "Restart solver"
+    };
     let is_pattern_ready = pattern_tiles_complete(&visible_pattern_tiles, state.word_length);
 
     rsx! {
@@ -434,7 +442,7 @@ fn WordleInput(
             section { class: "panel stack-md",
                 SectionIntro {
                     title: "Setup",
-                    copy: "Choose the word length and optional starting letter once before you begin logging guesses.",
+                    copy: "Restarting clears your guesses.",
                 }
                 if !setup_notice.read().is_empty() {
                     p { class: "notice notice-error", "{setup_notice}" }
@@ -450,6 +458,7 @@ fn WordleInput(
                         ) {
                             Ok(next_state) => {
                                 guess_pattern_tiles.set(empty_pattern_tiles(next_state.word_length));
+                                guess_word.set(String::new());
                                 setup_notice.set(String::new());
                                 guess_notice.set(String::new());
                                 queue_recommendation_refresh(
@@ -472,7 +481,8 @@ fn WordleInput(
                                 r#type: "number",
                                 min: "3",
                                 max: "12",
-                                placeholder: if state.word_length == 0 { "5" } else { "Try 5" },
+                                value: "{length_input}",
+                                oninput: move |event| length_input.set(event.value()),
                                 required: true,
                                 disabled: is_loading,
                             }
@@ -483,10 +493,12 @@ fn WordleInput(
                                 class: "field-input",
                                 name: "first_char",
                                 maxlength: 1,
-                                placeholder: if state.first_char.is_empty() { "Optional" } else { "Any" },
+                                placeholder: "Any",
+                                value: "{first_input}",
+                                oninput: move |event| first_input.set(sanitize_letters(&event.value())),
                                 disabled: is_loading,
                             }
-                            p { class: "field-help", "Leave blank to search the full dictionary." }
+                            p { class: "field-help", "Optional. Blank searches the whole dictionary." }
                         }
                     }
                     div { class: "button-row",
@@ -496,7 +508,7 @@ fn WordleInput(
                             disabled: is_loading,
                             BusyLabel {
                                 is_loading,
-                                idle: "Start solver",
+                                idle: start_label,
                                 busy: "Calculating...",
                             }
                         }
@@ -508,6 +520,9 @@ fn WordleInput(
                                 onclick: move |_| {
                                     reset_solver(solver_state, recommendation_data, loading_signal, request_version);
                                     guess_pattern_tiles.set(empty_pattern_tiles(0));
+                                    guess_word.set(String::new());
+                                    length_input.set("5".to_string());
+                                    first_input.set(String::new());
                                     setup_notice.set(String::new());
                                     guess_notice.set(String::new());
                                 },
@@ -520,29 +535,18 @@ fn WordleInput(
 
             section { class: "panel stack-md",
                 SectionIntro {
-                    title: "Record feedback",
-                    copy: "After each guess, type the word and click each tile until it matches the red, yellow, or green result.",
+                    title: "Guess",
+                    copy: "Type the word, then tap each letter to match the colors in the game.",
                 }
-                div { class: "guide-grid",
-                    div { class: "guide-card",
-                        strong { "Feedback key" }
-                        div { class: "legend",
-                            span { class: "legend-chip status-miss", "Red Miss" }
-                            span { class: "legend-chip status-close", "Yellow Misplaced" }
-                            span { class: "legend-chip status-hit", "Green Correct" }
-                        }
-                    }
-                    div { class: "guide-card",
-                        strong { "Example" }
-                        p { class: "helper-text",
-                            "For CRANE, click red, yellow, red, green, green from left to right."
-                        }
-                    }
+                div { class: "legend",
+                    span { class: "legend-chip status-miss", "Not in word" }
+                    span { class: "legend-chip status-close", "Wrong spot" }
+                    span { class: "legend-chip status-hit", "Correct" }
                 }
 
                 if state.word_length == 0 {
                     p { class: "notice notice-info",
-                        "Set up the puzzle first so the solver knows how long each word should be."
+                        "Start the solver to enter guesses."
                     }
                 } else if is_loading {
                     p { class: "notice notice-info",
@@ -570,6 +574,7 @@ fn WordleInput(
                                     let mut next_state = solver_state.read().clone();
                                     next_state.steps.push((word, pattern));
                                     guess_pattern_tiles.set(empty_pattern_tiles(expected_length));
+                                    guess_word.set(String::new());
                                     guess_notice.set(String::new());
                                     queue_recommendation_refresh(
                                         next_state,
@@ -584,17 +589,22 @@ fn WordleInput(
                         },
                         div { class: "field-row",
                             label { class: "field",
-                                span { class: "field-label", "Played word" }
+                                span { class: "field-label", "Word played" }
                                 input {
-                                    class: "field-input",
+                                    class: "field-input field-input-word",
                                     name: "word",
                                     maxlength: state.word_length,
-                                    placeholder: "Enter your guess",
+                                    value: "{guess_word}",
+                                    oninput: move |event| guess_word.set(sanitize_letters(&event.value())),
+                                    autofocus: true,
+                                    autocomplete: "off",
+                                    placeholder: "e.g. crane",
                                     required: true,
                                     disabled: is_loading,
                                 }
                             }
                             PatternPicker {
+                                word: guess_word.read().clone(),
                                 word_length: state.word_length,
                                 is_loading,
                                 pattern_tiles: guess_pattern_tiles,
@@ -605,7 +615,7 @@ fn WordleInput(
                             button {
                                 class: "button button-primary",
                                 r#type: "submit",
-                                disabled: is_loading || !is_pattern_ready,
+                                disabled: is_loading || !is_pattern_ready || guess_word.read().chars().count() != state.word_length,
                                 BusyLabel {
                                     is_loading,
                                     idle: "Add guess",
@@ -652,14 +662,11 @@ fn AttemptHistory(
     rsx! {
         section { class: "panel stack-md history-panel",
             SectionIntro {
-                title: "Attempt history",
-                copy: "Every recorded guess stays visible so you can review or remove it without losing track.",
+                title: "Guesses",
+                copy: "",
             }
             if state.steps.is_empty() {
-                EmptyState {
-                    title: "No guesses yet",
-                    copy: "Once you add a guess, the history and ranked suggestions will update immediately.",
-                }
+                p { class: "helper-text", "No guesses yet." }
             } else {
                 div { class: "guess-list",
                     {
@@ -670,6 +677,7 @@ fn AttemptHistory(
                             .map(|(index, (word, pattern))| {
                                 let guess_word = word.to_uppercase();
                                 let guess_pattern = pattern.clone();
+                                let guess_letters = guess_word.clone();
                                 let guess_number = index + 1;
                                 rsx! {
                                     div { key: "{index}-{word}-{pattern}", class: "guess-card",
@@ -700,9 +708,10 @@ fn AttemptHistory(
                                             {
                                                 guess_pattern
                                                     .chars()
-                                                    .map(|value| {
+                                                    .zip(guess_letters.chars())
+                                                    .map(|(value, letter)| {
                                                         rsx! {
-                                                            span { class: pattern_tile_class(value), title: tile_title(value), "{value}" }
+                                                            span { class: pattern_tile_class(value), title: tile_title(value), "{letter}" }
                                                         }
                                                     })
                                             }
@@ -722,14 +731,10 @@ fn Recommendations(
     state: SolverState,
     recommendation_data: RecommendationData,
     is_loading: bool,
+    guess_word: Signal<String>,
 ) -> Element {
     if state.word_length == 0 {
-        return rsx! {
-            EmptyState {
-                title: "Start with the puzzle setup",
-                copy: "Pick the word length, optionally narrow by starting letter, and the ranked suggestions will appear here.",
-            }
-        };
+        return rsx! {};
     }
 
     if is_loading {
@@ -737,57 +742,48 @@ fn Recommendations(
             div { class: "table-card loading-card",
                 div { class: "loading-indicator",
                     span { class: "spinner spinner-lg", aria_hidden: "true" }
-                    h2 { class: "table-title", "Calculating recommendations" }
-                    p { class: "table-copy",
-                        "Filtering candidates and ranking the strongest next guesses for the current constraints."
-                    }
+                    h2 { class: "table-title", "Calculating" }
                 }
             }
         };
     }
 
-    let recommended_count = recommendation_data.recommended.len();
     let possible_count = recommendation_data.possible.len();
 
     rsx! {
-        div { class: "results-metrics",
-            SummaryStat {
-                label: "Recommendations",
-                value: recommended_count.to_string(),
-            }
-            SummaryStat { label: "Candidates", value: possible_count.to_string() }
-            SummaryStat {
-                label: "Current entropy",
-                value: total_entropy_label(possible_count),
-            }
+        p { class: "results-summary",
+            strong { "{possible_count}" }
+            " possible answers, {total_entropy_label(possible_count)} of uncertainty left"
         }
         div { class: "table-grid",
             div { class: "table-card stack-md",
                 SectionIntro {
                     title: "Best next guesses",
-                    copy: "Ranked by entropy so your next play reveals as much information as possible.",
+                    copy: "Higher entropy narrows the answer down more.",
                 }
                 WordleTable {
                     words: recommendation_data.recommended.clone(),
-                    size: 8,
+                    size: 15,
                     show_candidate_badge: true,
+                    guess_word,
                 }
             }
             if recommendation_data.possible.is_empty() {
                 EmptyState {
-                    title: "No matching candidates",
-                    copy: "Those constraints eliminate every word in the dictionary. Check the latest pattern for a typo.",
+                    title: "No matching words",
+                    copy: "Check the last guess for a typo.",
                 }
             } else {
                 div { class: "table-card stack-md",
                     SectionIntro {
-                        title: "Live answers",
-                        copy: "These words still satisfy every rule, sorted by frequency so the most plausible answers stay at the top.",
+                        title: "Possible answers",
+                        copy: "Most common first.",
                     }
                     WordleTable {
                         words: recommendation_data.possible.clone(),
-                        size: 8,
+                        size: 15,
                         show_candidate_badge: false,
+                        guess_word,
                     }
                 }
             }
@@ -796,12 +792,18 @@ fn Recommendations(
 }
 
 #[component]
-fn WordleTable(words: Vec<WordleEntity>, size: usize, show_candidate_badge: bool) -> Element {
+fn WordleTable(
+    words: Vec<WordleEntity>,
+    size: usize,
+    show_candidate_badge: bool,
+    guess_word: Signal<String>,
+) -> Element {
+    let mut guess_word = guess_word;
     rsx! {
         if words.is_empty() {
             EmptyState {
-                title: "No results yet",
-                copy: "Try a broader setup or remove the latest guess to widen the search.",
+                title: "No results",
+                copy: "Remove the latest guess to widen the search.",
             }
         } else {
             div { class: "table-scroll",
@@ -812,6 +814,7 @@ fn WordleTable(words: Vec<WordleEntity>, size: usize, show_candidate_badge: bool
                             th { "Word" }
                             th { "Frequency" }
                             th { "Entropy" }
+                            th {}
                         }
                     }
                     tbody {
@@ -823,6 +826,7 @@ fn WordleTable(words: Vec<WordleEntity>, size: usize, show_candidate_badge: bool
                                 .map(|(index, wordle_entity)| {
                                     let rank = index + 1;
                                     let word = wordle_entity.word.to_uppercase();
+                                    let raw_word = wordle_entity.word.clone();
                                     rsx! {
                                         tr { key: "{index}-{wordle_entity.word}",
                                             td { class: "rank", "#{rank}" }
@@ -830,12 +834,21 @@ fn WordleTable(words: Vec<WordleEntity>, size: usize, show_candidate_badge: bool
                                                 div { class: "word-cell",
                                                     span { class: "word-pill", "{word}" }
                                                     if show_candidate_badge && wordle_entity.is_candidate {
-                                                        span { class: "candidate-badge", "live" }
+                                                        span { class: "candidate-note", "possible answer" }
                                                     }
                                                 }
                                             }
                                             td { "{format_frequency(wordle_entity.frequency)}" }
                                             td { "{format_entropy(wordle_entity.entropy)}" }
+                                            td {
+                                                button {
+                                                    class: "button button-secondary button-small",
+                                                    r#type: "button",
+                                                    title: "Fill the guess field with this word",
+                                                    onclick: move |_| guess_word.set(raw_word.to_lowercase()),
+                                                    "Use"
+                                                }
+                                            }
                                         }
                                     }
                                 })

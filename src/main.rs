@@ -1,7 +1,7 @@
 #![allow(non_snake_case)]
 #![warn(clippy::pedantic)]
-mod app;
 mod WordleSolver;
+mod app;
 fn main() {
     app::launch();
 }

@@ -1,14 +1,23 @@
 use super::*;
+
+fn assert_close(actual: f64, expected: f64) {
+    let delta = (actual - expected).abs();
+    assert!(
+        delta < 1e-6,
+        "expected {expected}, got {actual} (delta {delta})"
+    );
+}
+
 #[test]
 fn Parse_Wordle_entity() {
     let parsed = parse_line("coucou;1.32", 6, "");
-    assert_eq!(parsed, Some(("coucou".to_string(),1.32)));
+    assert_eq!(parsed, Some(("coucou".to_string(), 1.32)));
 }
 
 #[test]
 fn Parse_Wordle_entity_special_char() {
     let parsed = parse_line("père;1.32", 4, "");
-    assert_eq!(parsed, Some(("pere".to_string(),1.32)));
+    assert_eq!(parsed, Some(("pere".to_string(), 1.32)));
 }
 
 #[test]
@@ -21,7 +30,7 @@ fn Parse_Wordle_entity_space() {
 fn Rule1() {
     let rule = Rule::new(
         "coucou",
-        &vec![
+        &[
             Pattern::Correct,
             Pattern::Correct,
             Pattern::Correct,
@@ -30,14 +39,14 @@ fn Rule1() {
             Pattern::Correct,
         ],
     );
-    assert!(rule.Is_Word_Conform(&"coucou".to_string()));
+    assert!(rule.Is_Word_Conform("coucou"));
 }
 
 #[test]
 fn Rule2() {
     let rule = Rule::new(
         "coucou",
-        &vec![
+        &[
             Pattern::Correct,
             Pattern::Incorrect,
             Pattern::Incorrect,
@@ -46,14 +55,14 @@ fn Rule2() {
             Pattern::Incorrect,
         ],
     );
-    assert!(!rule.Is_Word_Conform(&"toucan".to_string()));
+    assert!(!rule.Is_Word_Conform("toucan"));
 }
 
 #[test]
 fn Rule3() {
     let rule = Rule::new(
         "boubbb",
-        &vec![
+        &[
             Pattern::Incorrect,
             Pattern::Correct,
             Pattern::Correct,
@@ -62,15 +71,15 @@ fn Rule3() {
             Pattern::Incorrect,
         ],
     );
-    assert!(rule.Is_Word_Conform(&"coucou".to_string()));
-    assert!(rule.Is_Word_Conform(&"toucan".to_string()));
+    assert!(rule.Is_Word_Conform("coucou"));
+    assert!(rule.Is_Word_Conform("toucan"));
 }
 
 #[test]
 fn Rule4() {
     let rule = Rule::new(
         "boubbb",
-        &vec![
+        &[
             Pattern::Incorrect,
             Pattern::Correct,
             Pattern::Correct,
@@ -79,15 +88,15 @@ fn Rule4() {
             Pattern::Incorrect,
         ],
     );
-    assert!(rule.Is_Word_Conform(&"coucou".to_string()));
-    assert!(rule.Is_Word_Conform(&"toucan".to_string()));
+    assert!(rule.Is_Word_Conform("coucou"));
+    assert!(rule.Is_Word_Conform("toucan"));
 }
 
 #[test]
 fn Rule5() {
     let rule = Rule::new(
         "doucat",
-        &vec![
+        &[
             Pattern::Incorrect,
             Pattern::Correct,
             Pattern::Correct,
@@ -96,15 +105,15 @@ fn Rule5() {
             Pattern::Misplaced,
         ],
     );
-    assert!(!rule.Is_Word_Conform(&"coucou".to_string()));
-    assert!(rule.Is_Word_Conform(&"toucan".to_string()));
+    assert!(!rule.Is_Word_Conform("coucou"));
+    assert!(rule.Is_Word_Conform("toucan"));
 }
 
 #[test]
 fn Rule6() {
     let rule = Rule::new(
         "coucot",
-        &vec![
+        &[
             Pattern::Incorrect,
             Pattern::Correct,
             Pattern::Correct,
@@ -113,15 +122,15 @@ fn Rule6() {
             Pattern::Misplaced,
         ],
     );
-    assert!(!rule.Is_Word_Conform(&"coucou".to_string()));
-    assert!(rule.Is_Word_Conform(&"toucan".to_string()));
+    assert!(!rule.Is_Word_Conform("coucou"));
+    assert!(rule.Is_Word_Conform("toucan"));
 }
 
 #[test]
 fn Rule7() {
     let rule = Rule::new(
         "coucot",
-        &vec![
+        &[
             Pattern::Correct,
             Pattern::Correct,
             Pattern::Correct,
@@ -130,17 +139,17 @@ fn Rule7() {
             Pattern::Incorrect,
         ],
     );
-    assert!(rule.Is_Word_Conform(&"coucou".to_string()));
-    assert!(!rule.Is_Word_Conform(&"toucan".to_string()));
-    assert!(!rule.Is_Word_Conform(&"ehbahnon".to_string()));
-    assert!(!rule.Is_Word_Conform(&"couchera".to_string()));
+    assert!(rule.Is_Word_Conform("coucou"));
+    assert!(!rule.Is_Word_Conform("toucan"));
+    assert!(!rule.Is_Word_Conform("ehbahnon"));
+    assert!(!rule.Is_Word_Conform("couchera"));
 }
 
 #[test]
 fn Rule8() {
     let rule = Rule::new(
         "vivre",
-        &vec![
+        &[
             Pattern::Incorrect,
             Pattern::Correct,
             Pattern::Correct,
@@ -148,16 +157,16 @@ fn Rule8() {
             Pattern::Correct,
         ],
     );
-    assert!(rule.Is_Word_Conform(&"givre".to_string()));
-    assert!(rule.Is_Word_Conform(&"livre".to_string()));
-    assert!(!rule.Is_Word_Conform(&"vivre".to_string()));
+    assert!(rule.Is_Word_Conform("givre"));
+    assert!(rule.Is_Word_Conform("livre"));
+    assert!(!rule.Is_Word_Conform("vivre"));
 }
 
 #[test]
 fn Rule9() {
     let rule = Rule::new(
         "vivre",
-        &vec![
+        &[
             Pattern::Misplaced,
             Pattern::Correct,
             Pattern::Correct,
@@ -165,28 +174,28 @@ fn Rule9() {
             Pattern::Incorrect,
         ],
     );
-    assert!(rule.Is_Word_Conform(&"tivrv".to_string()));
+    assert!(rule.Is_Word_Conform("tivrv"));
 }
 
 #[test]
 fn Rule10() {
     let rule = Rule::new(
         "eeet",
-        &vec![
+        &[
             Pattern::Correct,
             Pattern::Misplaced,
             Pattern::Incorrect,
             Pattern::Incorrect,
         ],
     );
-    assert!(rule.Is_Word_Conform(&"eaye".to_string()));
+    assert!(rule.Is_Word_Conform("eaye"));
 }
 
 #[test]
 fn Rule11() {
     let rule = Rule::new(
         "poursuivis",
-        &vec![
+        &[
             Pattern::Incorrect,
             Pattern::Incorrect,
             Pattern::Misplaced,
@@ -199,14 +208,14 @@ fn Rule11() {
             Pattern::Misplaced,
         ],
     );
-    assert!(!rule.Is_Word_Conform(&"poursuivis".to_string()));
+    assert!(!rule.Is_Word_Conform("poursuivis"));
 }
 
 #[test]
 fn Rule12() {
     let rule = Rule::new(
         "maintenant",
-        &vec![
+        &[
             Pattern::Incorrect,
             Pattern::Incorrect,
             Pattern::Misplaced,
@@ -219,14 +228,14 @@ fn Rule12() {
             Pattern::Incorrect,
         ],
     );
-    assert!(rule.Is_Word_Conform(&"proportion".to_string()));
+    assert!(rule.Is_Word_Conform("proportion"));
 }
 
 #[test]
 fn Rule13() {
     let rule = Rule::new(
         "exactement",
-        &vec![
+        &[
             Pattern::Correct,
             Pattern::Incorrect,
             Pattern::Misplaced,
@@ -239,16 +248,16 @@ fn Rule13() {
             Pattern::Incorrect,
         ],
     );
-    assert!(rule.Is_Word_Conform(&"encourager".to_string()));
-    assert!(!rule.Is_Word_Conform(&"maintenant".to_string()));
-    assert!(!rule.Is_Word_Conform(&"exactement".to_string()));
+    assert!(rule.Is_Word_Conform("encourager"));
+    assert!(!rule.Is_Word_Conform("maintenant"));
+    assert!(!rule.Is_Word_Conform("exactement"));
 }
 
 #[test]
 fn Rule14() {
     let rule = Rule::new(
         "habitude",
-        &vec![
+        &[
             Pattern::Incorrect,
             Pattern::Misplaced,
             Pattern::Incorrect,
@@ -259,14 +268,14 @@ fn Rule14() {
             Pattern::Correct,
         ],
     );
-    assert!(!rule.Is_Word_Conform(&"mauvaise".to_string()));
+    assert!(!rule.Is_Word_Conform("mauvaise"));
 }
 
 #[test]
 fn Rule15() {
     let rule = Rule::new(
         "ventilateur",
-        &vec![
+        &[
             Pattern::Incorrect,
             Pattern::Incorrect,
             Pattern::Incorrect,
@@ -280,14 +289,14 @@ fn Rule15() {
             Pattern::Correct,
         ],
     );
-    assert!(!rule.Is_Word_Conform(&"realisateur".to_string()));
+    assert!(!rule.Is_Word_Conform("realisateur"));
 }
 
 #[test]
 fn Rule16() {
     let rule = Rule::new(
         "dansee",
-        &vec![
+        &[
             Pattern::Misplaced,
             Pattern::Misplaced,
             Pattern::Misplaced,
@@ -296,14 +305,14 @@ fn Rule16() {
             Pattern::Correct,
         ],
     );
-    assert!(rule.Is_Word_Conform(&"grande".to_string()));
+    assert!(rule.Is_Word_Conform("grande"));
 }
 
 #[test]
 fn Rule17() {
     let rule = Rule::new(
         "usurier",
-        &vec![
+        &[
             Pattern::Correct,
             Pattern::Misplaced,
             Pattern::Incorrect,
@@ -313,14 +322,14 @@ fn Rule17() {
             Pattern::Correct,
         ],
     );
-    assert!(!rule.Is_Word_Conform(&"butoirs".to_string()));
+    assert!(!rule.Is_Word_Conform("butoirs"));
 }
 
 #[test]
 fn Rule18() {
     let rule = Rule::new(
         "abaisse",
-        &vec![
+        &[
             Pattern::Incorrect,
             Pattern::Incorrect,
             Pattern::Incorrect,
@@ -330,17 +339,17 @@ fn Rule18() {
             Pattern::Correct,
         ],
     );
-    assert!(rule.Is_Word_Conform(&"feuille".to_string()));
+    assert!(rule.Is_Word_Conform("feuille"));
 }
 
 #[test]
 fn Entropy1() {
-    assert_eq!(1.0, get_entropy(&[0.5, 0.5]))
+    assert_close(get_entropy(&[0.5, 0.5]), 1.0);
 }
 
 #[test]
 fn Entropy2() {
-    assert_eq!(2.0, get_entropy(&[0.25, 0.25, 0.25, 0.25]))
+    assert_close(get_entropy(&[0.25, 0.25, 0.25, 0.25]), 2.0);
 }
 
 #[test]
@@ -355,7 +364,7 @@ fn Pattern1() {
         Pattern::Misplaced,
         Pattern::Incorrect,
     ];
-    assert_eq!(actual, expected)
+    assert_eq!(actual, expected);
 }
 
 #[test]
@@ -370,7 +379,7 @@ fn Pattern2() {
         Pattern::Misplaced,
         Pattern::Incorrect,
     ];
-    assert_eq!(actual, expected)
+    assert_eq!(actual, expected);
 }
 
 #[test]
@@ -385,7 +394,7 @@ fn Pattern3() {
         Pattern::Incorrect,
         Pattern::Correct,
     ];
-    assert_eq!(actual, expected)
+    assert_eq!(actual, expected);
 }
 
 #[test]
@@ -400,12 +409,12 @@ fn Pattern4() {
         Pattern::Incorrect,
         Pattern::Incorrect,
     ];
-    assert_eq!(actual, expected)
+    assert_eq!(actual, expected);
 }
 
 #[test]
 fn StressTests() {
-    let mut test = retrieve_recommended_words(&vec![], 5, "t");
+    let mut test = retrieve_recommended_words(&[], 5, "t");
     test.sort_by(|a, b| b.entropy.partial_cmp(&a.entropy).unwrap());
     let elu = &test[0];
     assert_eq!("tarie", elu.word);
@@ -417,14 +426,14 @@ fn StressTests() {
 //cargo flamegraph --unit-test -- StressTests2
 #[test]
 fn StressTests2() {
-    let mut test = retrieve_recommended_words(&vec![], 5, "");
+    let mut test = retrieve_recommended_words(&[], 5, "");
     test.sort_by(|a, b| b.entropy.partial_cmp(&a.entropy).unwrap());
     let elu = &test[0];
-    assert_eq!("tarie", elu.word)
+    assert_eq!("tarie", elu.word);
 }
 
 #[test]
 fn Get_uniform_entropy() {
     let test = get_uniform_entropy(5037);
-    assert_eq!(12.297734, test)
+    assert_close(test, 12.298_349_015_658_186);
 }
